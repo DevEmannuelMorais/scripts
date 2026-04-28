@@ -143,17 +143,31 @@ zsh --version
 
 ---
 
-## 4. Configurar Git
+## 4. Configurar Git completo no WSL2
+
+> Faça essa configuração dentro do Ubuntu/WSL, não no Git Bash do Windows. Assim os commits feitos pelo terminal da IDE/WSL saem com a mesma identidade.
+
+### 4.1 Configuração básica
 
 Troque nome e e-mail pelos seus dados:
 
 ```bash
 git config --global user.name "Seu Nome"
 git config --global user.email "seu.email@empresa.com"
+git config --global init.defaultBranch developer
 git config --global core.autocrlf input
-git config --global init.defaultBranch main
+git config --global core.eol lf
 git config --global pull.rebase false
+git config --global fetch.prune true
+git config --global rerere.enabled true
+git config --global color.ui auto
 ```
+
+> No projeto E-Vai, normalmente você trabalha a partir da `developer`. Por isso deixei `developer` como branch inicial padrão para repositórios novos. Se no seu time usarem `main`, troque para:
+>
+> ```bash
+> git config --global init.defaultBranch main
+> ```
 
 Conferir:
 
@@ -161,18 +175,189 @@ Conferir:
 git config --global --list
 ```
 
-### Opcional: gerar chave SSH para GitHub/GitLab/Bitbucket
+### 4.2 Editor padrão do Git
+
+Se você usa VS Code:
+
+```bash
+git config --global core.editor "code --wait"
+```
+
+### 4.3 Evitar problema de quebra de linha entre Windows e Linux
+
+No WSL, use:
+
+```bash
+git config --global core.autocrlf input
+git config --global core.eol lf
+```
+
+Dentro de cada projeto, recomendo ter um `.gitattributes` versionado:
+
+```bash
+cat > .gitattributes <<'EOF_GITATTRIBUTES'
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+EOF_GITATTRIBUTES
+```
+
+### 4.4 Criar chave SSH
+
+Use o mesmo e-mail do Git:
 
 ```bash
 ssh-keygen -t ed25519 -C "seu.email@empresa.com"
+```
+
+Subir o agente SSH e adicionar a chave:
+
+```bash
 eval "$(ssh-agent -s)"
 ssh-add ~/.ssh/id_ed25519
+```
+
+Mostrar a chave pública para copiar:
+
+```bash
 cat ~/.ssh/id_ed25519.pub
 ```
 
-Copie a chave pública e cadastre no GitHub/GitLab/Bitbucket.
+Cadastre essa chave no seu GitHub, GitLab, Bitbucket ou repositório interno da empresa.
 
----
+### 4.5 Criar configuração SSH para múltiplos Git providers
+
+```bash
+mkdir -p ~/.ssh
+chmod 700 ~/.ssh
+
+cat > ~/.ssh/config <<'EOF_SSH'
+Host github.com
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/id_ed25519
+  AddKeysToAgent yes
+
+Host gitlab.com
+  HostName gitlab.com
+  User git
+  IdentityFile ~/.ssh/id_ed25519
+  AddKeysToAgent yes
+
+Host bitbucket.org
+  HostName bitbucket.org
+  User git
+  IdentityFile ~/.ssh/id_ed25519
+  AddKeysToAgent yes
+EOF_SSH
+
+chmod 600 ~/.ssh/config
+```
+
+Testar conexão:
+
+```bash
+ssh -T git@github.com
+ssh -T git@gitlab.com
+ssh -T git@bitbucket.org
+```
+
+É normal aparecer uma mensagem dizendo que você autenticou, mas não tem shell interativo.
+
+### 4.6 Aliases Git úteis
+
+```bash
+git config --global alias.st status
+git config --global alias.co checkout
+git config --global alias.sw switch
+git config --global alias.br branch
+git config --global alias.cm commit
+git config --global alias.lg "log --oneline --decorate --graph --all"
+git config --global alias.last "log -1 HEAD --stat"
+git config --global alias.unstage "restore --staged"
+git config --global alias.discard "restore"
+```
+
+### 4.7 Fluxo recomendado para trabalhar sem commitar errado na developer
+
+Antes de começar uma tarefa:
+
+```bash
+cd ~/dev/nome-do-projeto
+git checkout developer
+git pull
+git checkout -b feature/TAREFA_123456-descricao-curta
+```
+
+Durante o desenvolvimento:
+
+```bash
+git status
+git add caminho/do/arquivo.ts
+git commit -m "[UPT][TAREFA_123456] Descricao curta da alteracao"
+git push -u origin feature/TAREFA_123456-descricao-curta
+```
+
+Antes de abrir code review:
+
+```bash
+npm run build
+npm run test
+git status
+```
+
+Regra prática: code review vem antes da homologação, e não faça merge direto na `developer` antes da homologação.
+
+### 4.8 Se você commitou sem querer na developer
+
+Se ainda não fez push:
+
+```bash
+git status
+git log --oneline -5
+git branch feature/TAREFA_123456-descricao-curta
+git reset --hard origin/developer
+git checkout feature/TAREFA_123456-descricao-curta
+```
+
+Se já fez push na `developer`, não force push sem alinhar com o time. O caminho mais seguro é avisar e combinar o revert:
+
+```bash
+git revert HASH_DO_COMMIT
+git push
+```
+
+### 4.9 Credential helper para HTTPS
+
+Prefira SSH. Mas se precisar usar HTTPS no WSL, configure assim:
+
+```bash
+git config --global credential.helper store
+```
+
+Na primeira vez que der `git pull` ou `git push`, ele vai pedir usuário e token. Depois fica salvo no WSL.
+
+> Use token de acesso, não senha da conta.
+
+### 4.10 Checklist do Git
+
+```bash
+git --version
+git config --global user.name
+git config --global user.email
+git config --global --get init.defaultBranch
+ssh-add -l
+```
+
+Tudo certo quando:
+
+- `user.name` está com seu nome.
+- `user.email` está com seu e-mail correto.
+- `init.defaultBranch` está como `developer` ou `main`, conforme o padrão do projeto.
+- `ssh-add -l` mostra sua chave.
+- `ssh -T git@...` autentica corretamente.
 
 ## 5. Instalar Zsh e Oh My Zsh
 
